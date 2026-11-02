@@ -9,6 +9,7 @@ import logging
 import numpy as np
 from jax import random
 import jax
+#import jax.config
 
 
 jax.config.update("jax_enable_x64", True)
@@ -133,9 +134,20 @@ class Chain:
             for av_label, av in auxiliary_variables.items():
                 if av_label not in self._precompute_aux:
                     if av_label in save_aux:
-                        av[n] = np.asarray(aux[av_label])
+                        # Fix: handle both scalars and arrays for auxiliary variables
+                        av_value = np.asarray(aux[av_label])
+                        if np.isscalar(av[n]) or av_value.shape == ():
+                            av[n] = av_value
+                        else:
+                            av[n, ...] = av_value
                     else:
                         auxiliary_variables[av_label] = aux[av_label]
+
+            # info_strs = [
+            # "it: {:5d}".format(n),
+            # "displacement: {:8.4f}".format(displacement)]
+            #
+            # logging.info(" " + "   ".join(info_strs))
 
             if len(save_stat) > 0:
                 statistics.append(

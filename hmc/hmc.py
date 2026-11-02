@@ -996,12 +996,20 @@ class MassAdaptationMixin(BaseHMC):
             self.n_0 = [5 for dims in self.mass_blocks]
         else:
             self.n_0 = n_0
+            assert len(self.max_eta) == len(self.mass_blocks)
 
         if polyak is None:
             self.polyak = [False for dims in self.mass_blocks]
         else:
             self.polyak = polyak
             assert len(self.polyak) == len(self.mass_blocks)
+
+    @partial(jit, static_argnums=(0, 1))
+    def _get_block_mean(self, b_id, aux):
+        if self.mass_adapt_blocks[b_id] is not None:
+            return aux["block_mean_"+str(b_id)]
+        else:
+            return super()._get_block_mean(b_id, aux)
 
     def _initialize_auxiliaries(self, N, burnin, key, initial_sample):
         auxiliary_variables = super()._initialize_auxiliaries(

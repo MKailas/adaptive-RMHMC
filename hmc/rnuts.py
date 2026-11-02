@@ -326,8 +326,8 @@ class LogLinearHessianAdaptationMixin(MassAdaptationMixin):
                 m = m_1 + m_2
 
                 return -0.5 * jnp.sum(
-                    pp[:, None] * m_1[:, None] * beta[:, 1:]
-                    / jnp.square(m)[:, None] * pp[:, None], axis=0)
+                    pp[:, None] * (m_1/m)[:, None] * beta[:, 1:]
+                    / m[:, None] * pp[:, None], axis=0)
             else:
                 mip = self._mass_inv_mul(pp, q, b_id, aux)
                 return -0.5 * jnp.sum(
@@ -475,10 +475,12 @@ class LogLinearHessianAdaptationMixin(MassAdaptationMixin):
                     dbeta_0 = eta * (m - jnp.square(gg)) * m_1
                     dbeta_c = eta * (m - jnp.square(gg)) * m_2
                 elif self.mass_adapt_method == "chisq":
+                    m1pm = 1 / (1 + jnp.exp(beta_c - bq))
+                    m2pm = 1 / (1 + jnp.exp(bq - beta_c))
                     dbeta_0 = \
-                        eta * (-jnp.square(gg) / m + 1) * m_1 / m
+                        eta * (-jnp.square(gg) / m + 1) * m1pm
                     dbeta_c = \
-                        eta * (-jnp.square(gg) / m + 1) * m_2 / m
+                        eta * (-jnp.square(gg) / m + 1) * m2pm
                 dbeta_A = dbeta_0[:, None] * q[dimsp]
             else:
                 if self.mass_adapt_method == "lsq":
@@ -582,7 +584,9 @@ class SparseLogLinearHessianAdaptationMixin(MassAdaptationMixin):
     def __init__(self,
                  *args,
                  sparse_loglinear_adapt_blocks=None,
+                 shared_weight=None,
                  mass_constant_term=None,
+                 shared_constant=None,
                  grad_mean=None, grad_clip=None,
                  **kwargs):
         super().__init__(*args, **kwargs)
@@ -608,6 +612,18 @@ class SparseLogLinearHessianAdaptationMixin(MassAdaptationMixin):
         else:
             self.mass_constant_term = mass_constant_term
             assert len(mass_constant_term) == len(self.mass_blocks)
+
+        if shared_weight is None:
+            self.shared_weight = [False for mab in self.mass_adapt_blocks]
+        else:
+            self.shared_weight = shared_weight
+            assert len(shared_weight) == len(self.mass_blocks)
+
+        if shared_constant is None:
+            self.shared_constant = [False for mab in self.mass_adapt_blocks]
+        else:
+            self.shared_constant = shared_constant
+            assert len(shared_constant) == len(self.mass_blocks)
 
         if grad_mean is None:
             self.grad_mean = [False for mab in self.mass_adapt_blocks]
@@ -673,7 +689,7 @@ class SparseLogLinearHessianAdaptationMixin(MassAdaptationMixin):
                 m_1, m_2 = jnp.exp(bq), jnp.exp(beta_c)
                 m = m_1 + m_2
 
-                return -0.5 * pp * m_1 * beta[:, 1] / jnp.square(m) * pp
+                return -0.5 * pp * (m_1/m) * beta[:, 1] / m * pp
             else:
                 mip = self._mass_inv_mul(pp, q, b_id, aux)
                 return -0.5 * pp * beta[:, 1] * mip
@@ -820,10 +836,12 @@ class SparseLogLinearHessianAdaptationMixin(MassAdaptationMixin):
                     dbeta_0 = eta * (m - jnp.square(gg)) * m_1
                     dbeta_c = eta * (m - jnp.square(gg)) * m_2
                 elif self.mass_adapt_method == "chisq":
+                    m1pm = 1 / (1 + jnp.exp(beta_c - bq))
+                    m2pm = 1 / (1 + jnp.exp(bq - beta_c))
                     dbeta_0 = \
-                        eta * (-jnp.square(gg) / m + 1) * m_1 / m
+                        eta * (-jnp.square(gg) / m + 1) * m1pm
                     dbeta_c = \
-                        eta * (-jnp.square(gg) / m + 1) * m_2 / m
+                        eta * (-jnp.square(gg) / m + 1) * m2pm
                 dbeta_A = dbeta_0 * q[dimsp]
             else:
                 if self.mass_adapt_method == "lsq":
@@ -835,10 +853,19 @@ class SparseLogLinearHessianAdaptationMixin(MassAdaptationMixin):
                     dbeta_0 = eta * (-jnp.square(gg) / m + 1)
                 dbeta_A = dbeta_0 * q[dimsp]
 
-            beta = beta.at[:, 0].set(beta[:, 0] - dbeta_0)
-            beta = beta.at[:, 1].set(beta[:, 1] - dbeta_A)
+            if self.shared_weight[b_id]:
+                sqrt_d = np.sqrt(dbeta_0.shape[0])
+                beta = beta.at[:, 0].set(beta[:, 0] - jnp.sum(dbeta_0)/sqrt_d)
+                beta = beta.at[:, 1].set(beta[:, 1] - jnp.sum(dbeta_A)/sqrt_d)
+            else:
+                beta = beta.at[:, 0].set(beta[:, 0] - dbeta_0)
+                beta = beta.at[:, 1].set(beta[:, 1] - dbeta_A)
             if self.mass_constant_term[b_id]:
-                beta_c = beta_c - dbeta_c
+                if self.shared_constant[b_id]:
+                    sqrt_d = np.sqrt(dbeta_0.shape[0])
+                    beta_c = beta_c - jnp.sum(dbeta_c)/sqrt_d
+                else:
+                    beta_c = beta_c - dbeta_c
 
             if self.polyak[b_id]:
                 aux["sparse_mass_coefficient_est_"+str(b_id)] = beta
