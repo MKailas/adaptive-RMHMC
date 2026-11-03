@@ -65,22 +65,15 @@ sampling by passing `full_statistics=True` and `"path" in save_aux`.
 jax
 numpy
 scipy
+arviz
 ```
 
 In addition, the example notebooks use `matplotlib`, `seaborn` and `pandas`.
 
-## Examples
+## Examples and article reproduction
 
-Two Jupyter notebooks illustrate the use of the library on realistic models.
-
-**`horseshoe_example.ipynb`** — Sparse logistic regression with a horseshoe
-prior. The design matrix has 50 correlated predictors of which 5 are active.
-The notebook compares RMNUTS with the classical and generalized U-turn conditions,
-using a diagonal Hessian mass matrix for the local shrinkage parameters and a
-sparse log-linear mass matrix for the regression coefficients.
-
-**`stochvol_example.ipynb`** — AR(1) stochastic volatility model fitted to S&P
-40-year log-differences. The notebook compares fixed-trajectory HMC and NUTS
-(classical and generalized U-turn), using a log-linear position-dependent mass
-matrix for the latent volatility series whose scale is conditioned on the
-global model parameters.
+Jupyter notebooks illustrate the use of the library on realistic models and
+permit the reproduction of figures and numbers in the paper. For the 
+reproduction of the replications reported in the paper, the standalone Python
+scripts in the root folder need to be run before the `replication` notebooks
+may be run.

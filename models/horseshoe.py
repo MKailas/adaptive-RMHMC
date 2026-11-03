@@ -83,7 +83,7 @@ class Model(BaseModel):
                     -0.5*jnp.sum(
                             jnp.square(beta)
                             / (jnp.exp(2*log_lam) * self.tau**2)) \
-                    - 0.5*jnp.sum(log_lam) \
+                    - jnp.sum(log_lam) \
                     - 0.5*jnp.square(beta_0 / self.sigma_0)
                 prior_pdf += jnp.sum(log_lam)
                 prior_pdf -= jnp.sum(jnp.log1p(jnp.square(lam)))
